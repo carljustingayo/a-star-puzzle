@@ -1,78 +1,105 @@
 import heapq
 
-class PuzzleState:
-    def __init__(self, board, moves=0, prev=None):
-        self.board = board
-        self.moves = moves
-        self.prev = prev
-        self.blank = board.index(0)  # 0 represents the blank tile
+
+class PuzzleNode:
+    def __init__(self, state, parent=None, move=None, g=0, h=0):
+        self.state = state
+        self.parent = parent
+        self.move = move
+        self.g = g  # cost from start
+        self.h = h  # heuristic cost
+        self.f = g + h  # total cost
 
     def __lt__(self, other):
-        return (self.moves + self.heuristic()) < (other.moves + other.heuristic())
+        return self.f < other.f
 
-    def heuristic(self):
-        """ Manhattan Distance Heuristic """
-        distance = 0
-        for i, tile in enumerate(self.board):
-            if tile == 0:
+
+def manhattan_distance(state, goal):
+    distance = 0
+    for i in range(1, 9):  # tiles 1–8
+        x1, y1 = divmod(state.index(i), 3)
+        x2, y2 = divmod(goal.index(i), 3)
+        distance += abs(x1 - x2) + abs(y1 - y2)
+    return distance
+
+
+def get_neighbors(state):
+    neighbors = []
+    zero_index = state.index(0)
+    x, y = divmod(zero_index, 3)
+    moves = {
+        "Up": (x - 1, y),
+        "Down": (x + 1, y),
+        "Left": (x, y - 1),
+        "Right": (x, y + 1),
+    }
+
+    for move, (nx, ny) in moves.items():
+        if 0 <= nx < 3 and 0 <= ny < 3:
+            new_index = nx * 3 + ny
+            new_state = list(state)
+            new_state[zero_index], new_state[new_index] = new_state[new_index], new_state[zero_index]
+            neighbors.append((tuple(new_state), move))
+    return neighbors
+
+
+def reconstruct_path(node):
+    path = []
+    while node:
+        path.append((node.state, node.move))
+        node = node.parent
+    return path[::-1]
+
+
+def astar(start, goal):
+    open_list = []
+    heapq.heappush(open_list, PuzzleNode(start, None, None, 0, manhattan_distance(start, goal)))
+    closed_set = set()
+
+    while open_list:
+        current_node = heapq.heappop(open_list)
+
+        if current_node.state == goal:
+            return reconstruct_path(current_node)
+
+        closed_set.add(current_node.state)
+
+        for neighbor, move in get_neighbors(current_node.state):
+            if neighbor in closed_set:
                 continue
-            target_x, target_y = divmod(tile - 1, 3)
-            current_x, current_y = divmod(i, 3)
-            distance += abs(target_x - current_x) + abs(target_y - current_y)
-        return distance
 
-    def neighbors(self):
-        neighbors = []
-        x, y = divmod(self.blank, 3)
-        directions = [(-1,0), (1,0), (0,-1), (0,1)]
-        for dx, dy in directions:
-            nx, ny = x + dx, y + dy
-            if 0 <= nx < 3 and 0 <= ny < 3:
-                new_blank = nx * 3 + ny
-                new_board = self.board[:]
-                new_board[self.blank], new_board[new_blank] = new_board[new_blank], new_board[self.blank]
-                neighbors.append(PuzzleState(new_board, self.moves+1, self))
-        return neighbors
+            g = current_node.g + 1
+            h = manhattan_distance(neighbor, goal)
+            neighbor_node = PuzzleNode(neighbor, current_node, move, g, h)
 
-def a_star(start, goal):
-    pq = []
-    heapq.heappush(pq, (0, start))
-    visited = set()
+            heapq.heappush(open_list, neighbor_node)
 
-    while pq:
-        _, state = heapq.heappop(pq)
-
-        if state.board == goal:
-            path = []
-            while state:
-                path.append(state.board)
-                state = state.prev
-            return path[::-1]
-
-        visited.add(tuple(state.board))
-
-        for neighbor in state.neighbors():
-            if tuple(neighbor.board) not in visited:
-                heapq.heappush(pq, (neighbor.moves + neighbor.heuristic(), neighbor))
     return None
 
-if __name__ == "__main__":
-    start = [1,2,3,4,0,5,6,7,8]   # Initial state
-    goal = [1,2,3,4,5,6,7,8,0]    # Goal state
 
-    start_state = PuzzleState(start)
-    solution = a_star(start_state, goal)
+def print_puzzle(state):
+    for i in range(0, 9, 3):
+        print(state[i:i+3])
+    print()
 
-    if solution:
-        print("Solution found in", len(solution)-1, "moves:")
-        for step in solution:
-            print(step[0:3])
-            print(step[3:6])
-            print(step[6:9])
-            print()
+
+    start_state = (1, 2, 3,
+                   4, 0, 5,
+                   6, 7, 8) 
+
+    goal_state = (1, 2, 3,
+                  4, 5, 6,
+                  7, 8, 0)  
+
+    print("Initial State:")
+    print_puzzle(start_state)
+
+    path = astar(start_state, goal_state)
+
+    if path:
+        print("Solution found in", len(path) - 1, "moves!\n")
+        for step, (state, move) in enumerate(path):
+            print("Step", step, ":", "Start" if move is None else move)
+            print_puzzle(state)
     else:
-        print("No solution found")
-
-
-Added astar_puzzle.py with A* 8-puzzle solver
-
+        print("No solution found.")
